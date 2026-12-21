@@ -12,8 +12,10 @@ from Python.problem_statements.parking_lot.models.parking_floor import ParkingFl
 from Python.problem_statements.parking_lot.models.parking_spot import ParkingSpot
 from Python.problem_statements.parking_lot.models.ticket import Ticket
 from Python.problem_statements.parking_lot.models.vehicle import Bike, Bus, Car, Vehicle
-from Python.problem_statements.parking_lot.services.parking_lot import ParkingLot
-from Python.problem_statements.parking_lot.services.payment_processor import PaymentProcessor
+from Python.problem_statements.parking_lot.repos.floor_repo import FloorRepo
+from Python.problem_statements.parking_lot.repos.ticket_repo import TicketRepo
+from Python.problem_statements.parking_lot.services.parking_service import ParkingService
+from Python.problem_statements.parking_lot.services.payment_service import PaymentService
 from Python.problem_statements.parking_lot.strategies.payment_strategy import CardPayment, CashPayment
 from Python.problem_statements.parking_lot.strategies.pricing_strategy import (
     EventBasedStrategy,
@@ -21,27 +23,32 @@ from Python.problem_statements.parking_lot.strategies.pricing_strategy import (
 )
 
 
-def set_up_lot() -> tuple[EntryGate, ExitGate]:
-    lot = ParkingLot()
+def set_up_lot() -> tuple[ParkingService, EntryGate, ExitGate]:
+    # Wiring: build each object once and pass it to the ones that need it.
+    # Repos -> services -> gates (the entry points).
+    payment_service = PaymentService({
+        PaymentMode.CASH: CashPayment(),
+        PaymentMode.CARD: CardPayment(),
+    })
+    parking_service = ParkingService(
+        floor_repo=FloorRepo(),
+        ticket_repo=TicketRepo(),
+        payment_service=payment_service,
+        pricing_strategy=TimeBasedStrategy(),
+    )
 
-    lot.add_floor(ParkingFloor("F1", [
+    parking_service.add_floor(ParkingFloor("F1", [
         ParkingSpot("F1-S1", VehicleType.CAR),
         ParkingSpot("F1-S2", VehicleType.BIKE),
     ]))
-    lot.add_floor(ParkingFloor("F2", [
+    parking_service.add_floor(ParkingFloor("F2", [
         ParkingSpot("F2-S1", VehicleType.CAR),
         ParkingSpot("F2-S2", VehicleType.BUS),
     ]))
 
-    lot.set_pricing_strategy(TimeBasedStrategy())
-    lot.set_payment_processor(PaymentProcessor({
-        PaymentMode.CASH: CashPayment(),
-        PaymentMode.CARD: CardPayment(),
-    }))
-
-    entry_gate, exit_gate = EntryGate("E1"), ExitGate("X1")
-    lot.set_gates(entry_gate, exit_gate)
-    return entry_gate, exit_gate
+    entry_gate = EntryGate("E1", parking_service)
+    exit_gate = ExitGate("X1", parking_service)
+    return parking_service, entry_gate, exit_gate
 
 
 def park(gate: EntryGate, vehicle: Vehicle, at: datetime) -> Optional[Ticket]:
@@ -65,7 +72,7 @@ def unpark(gate: ExitGate, ticket: Ticket, at: datetime, mode: PaymentMode) -> N
 
 
 def main() -> None:
-    entry_gate, exit_gate = set_up_lot()
+    parking_service, entry_gate, exit_gate = set_up_lot()
     opening = datetime(2026, 12, 13, 10, 0)
 
     print("1. Vehicles arrive")
@@ -83,7 +90,7 @@ def main() -> None:
     print("\n3. The third car tries again, now that a car spot is free")
     park(entry_gate, Car("KA-03-3333"), opening + timedelta(hours=3))
     print("\n4. Event day: swap the pricing strategy (flat fee, any duration)")
-    ParkingLot().set_pricing_strategy(EventBasedStrategy())
+    parking_service.set_pricing_strategy(EventBasedStrategy())
     if bus:
         unpark(exit_gate, bus, opening + timedelta(hours=5), PaymentMode.CASH)     
 
