@@ -1,0 +1,25 @@
+
+Model-:
+User
+Expense
+BalanceSheet 
+Group
+
+Service-:
+ExpenseService
+
+Repo-:
+GroupRepo
+
+Strategy-:
+Split Strategy
+
+Enum-:
+SplitType
+
+Service-:
+GroupService
+ExpenseService
+
+
+
